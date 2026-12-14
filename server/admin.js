@@ -132,6 +132,27 @@ export function registerAdmin({ route, db, env, secret, settings, bustSettings, 
         letters: await one("SELECT COUNT(*) n FROM letters WHERE status='held'") + await one("SELECT COUNT(DISTINCT target_id) n FROM reports WHERE status='open' AND target_type='letter'"),
         responses: await one("SELECT COUNT(*) n FROM responses WHERE status='held'") + await one("SELECT COUNT(DISTINCT target_id) n FROM reports WHERE status='open' AND target_type='response'"),
       },
+      // Aggregate engagement, from rows that already exist. Nothing here is tied to a visitor: no ids, no
+      // sessions, no retention by person. "Reached" means a letter, at least a week old, that has a
+      // published response or echo. The console never reads the private read counter (a test enforces that).
+      engagement: await (async () => {
+        const cutoff = dayOf(c.now - 7 * 86400_000);
+        const old = await one("SELECT COUNT(*) n FROM letters WHERE status='published' AND demo=0 AND published_day <= ?", cutoff);
+        const reached = await one(
+          `SELECT COUNT(*) n FROM letters l WHERE l.status='published' AND l.demo=0 AND l.published_day <= ?
+             AND (EXISTS (SELECT 1 FROM responses r WHERE r.letter_id=l.id AND r.status='published')
+               OR EXISTS (SELECT 1 FROM letters e WHERE e.echo_of=l.id AND e.status='published'))`, cutoff);
+        const real = await one("SELECT COUNT(*) n FROM letters WHERE status='published' AND demo=0");
+        const echoes = await one("SELECT COUNT(*) n FROM letters WHERE status='published' AND demo=0 AND echo_of IS NOT NULL");
+        const sealedReal = await one("SELECT COUNT(*) n FROM letters WHERE status='sealed' AND demo=0");
+        return {
+          lettersAtLeastAWeekOld: old,
+          reachedWithinAWeek: reached,
+          reachedShare: old ? Math.round((reached / old) * 100) : null,
+          echoShare: real ? Math.round((echoes / real) * 100) : null,
+          sealedCapsules: sealedReal,
+        };
+      })(),
       // The only thing the console can say about private libraries: how many opaque rows exist.
       encryptedBackups: await one('SELECT COUNT(*) n FROM library'),
       byCategory: byCat,

@@ -23,8 +23,8 @@ export default async function render({ navigate }) {
 
   const hero = h('section', { class: 'hero' }, h('div', { class: 'container hero__grid' },
     h('div', { class: 'hero__copy' },
-      h('h1', { class: 'display' }, 'Say it to a stranger.'),
-      h('p', { class: 'lead' }, 'Read a letter someone wrote to nobody in particular, or write your own. There are no accounts and no likes.'),
+      h('h1', { class: 'display' }, 'Somewhere, someone might understand.'),
+      h('p', { class: 'lead' }, 'Write the letter you cannot send, or read one a stranger left. There are no accounts and no likes.'),
       h('div', { class: 'hero__cta' },
         button({ label: 'Read today’s letter', href: featured ? `/letter/${featured.id}` : '/discover', size: 'lg', icon: 'book' }),
         button({ label: 'Write a letter', href: '/write', size: 'lg', variant: 'white', icon: 'pen' }))),

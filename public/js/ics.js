@@ -2,7 +2,7 @@
 // It contains the date and the site address only: no letter text, title or id, because calendar
 // apps often sync events to a provider's servers.
 
-const esc = (s) => String(s).replace(/\\/g, '\\\\').replace(/;/g, '\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+const esc = (s) => String(s).replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
 const compact = (day) => day.replaceAll('-', '');
 const stamp = (d) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
 
@@ -34,6 +34,30 @@ export function capsuleIcs({ day, origin, uid, now = new Date() }) {
     origin ? `URL:${origin}/me?tab=written` : null,
     'TRANSP:TRANSPARENT',
     'BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${esc('A letter you sealed on Dear Stranger opens today')}`, 'TRIGGER:PT9H', 'END:VALARM',
+    'END:VEVENT', 'END:VCALENDAR',
+  ].filter(Boolean);
+  return `${lines.map(fold).join('\r\n')}\r\n`;
+}
+
+/**
+ * A reminder you own: a plain recurring calendar event, built on this device.
+ * It ends by itself (26 weeks or 12 months) so it never keeps nudging you after you stop caring.
+ */
+export function reminderIcs({ every, start, origin, uid, now = new Date() }) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(start)) throw new Error('bad_day');
+  const rule = every === 'month' ? 'FREQ=MONTHLY;COUNT=12' : 'FREQ=WEEKLY;COUNT=26';
+  const lines = [
+    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Dear Stranger//Reading reminder//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
+    'BEGIN:VEVENT',
+    `UID:${uid}@dear-stranger.invalid`,
+    `DTSTAMP:${stamp(now)}`,
+    `DTSTART;VALUE=DATE:${compact(start)}`,
+    `DTEND;VALUE=DATE:${compact(nextDay(start))}`,
+    `RRULE:${rule}`,
+    `SUMMARY:${esc('Read a letter on Dear Stranger, if you feel like it')}`,
+    `DESCRIPTION:${esc('You asked for this reminder. Delete the event any time. It holds no letters and nothing about you.')}`,
+    origin ? `URL:${origin}/` : null,
+    'TRANSP:TRANSPARENT',
     'END:VEVENT', 'END:VCALENDAR',
   ].filter(Boolean);
   return `${lines.map(fold).join('\r\n')}\r\n`;

@@ -259,6 +259,9 @@ export async function createApp({ db, env = {}, now = () => Date.now(), log = ()
     await releaseDue(c);
     const exclude = (c.url.searchParams.get('exclude') || '').split(',').filter((x) => ID_RE.test(x)).slice(0, 40);
     const mood = moodSql(c.url.searchParams.get('mood'));
+    // A reader can also ask for one category. The slug is checked against a strict pattern, then bound as a parameter.
+    const catSlug = c.url.searchParams.get('cat') || '';
+    if (/^[a-z]{2,20}$/.test(catSlug)) { mood.sql += ' AND category=?'; mood.args.push(catSlug); }
     const bounds = await db.first(`SELECT MIN(pub_order) lo, MAX(pub_order) hi, COUNT(*) n FROM letters WHERE status='published'${mood.sql}`, ...mood.args);
     if (!bounds || !bounds.n) return json({ id: null });
     const ph = exclude.length ? ` AND id NOT IN (${exclude.map(() => '?').join(',')})` : '';
@@ -322,12 +325,13 @@ export async function createApp({ db, env = {}, now = () => Date.now(), log = ()
       ? await db.all("SELECT id, kind, body, published_day, demo FROM responses WHERE letter_id=? AND status='published' ORDER BY seq", id)
       : [];
     const reads = mine ? ((await db.first('SELECT n FROM letter_reads WHERE letter_id=?', id))?.n ?? 0) : undefined;
+    const echoes = mine ? (await db.first("SELECT COUNT(*) n FROM letters WHERE echo_of=? AND status='published'", id)).n : undefined;
     return json({
       letter: {
         id: r.id, ref: refOf(r.id), title: r.title, body: r.body, category: r.category, day: r.published_day,
         status: mine ? r.status : 'published', releaseDay: mine ? r.release_day : null,
         responsesEnabled: !!r.responses_enabled, care: !!r.care, example: !!r.demo, words: wordCount(r.body),
-        echoOf, inChain, mine, ...(mine ? { reads } : {}),
+        echoOf, inChain, mine, ...(mine ? { reads, echoes } : {}),
       },
       responses: responses.map((x) => ({ id: x.id, kind: x.kind, body: x.body, day: x.published_day, example: !!x.demo })),
     });
@@ -356,7 +360,8 @@ export async function createApp({ db, env = {}, now = () => Date.now(), log = ()
     need(r && safeEqual(await authorHash(tok), r.author_hash), 404, 'not_found', 'This letter isn’t here.');
     const reads = (await db.first('SELECT n FROM letter_reads WHERE letter_id=?', id))?.n ?? 0;
     const resp = await db.first("SELECT COUNT(*) n FROM responses WHERE letter_id=? AND status='published'", id);
-    return json({ status: r.status, releaseDay: r.release_day, reads, responses: resp.n });
+    const ech = await db.first("SELECT COUNT(*) n FROM letters WHERE echo_of=? AND status='published'", id);
+    return json({ status: r.status, releaseDay: r.release_day, reads, responses: resp.n, echoes: ech.n });
   });
 
   route('GET', '/api/letters/:id/echoes', 'public', async (c) => {

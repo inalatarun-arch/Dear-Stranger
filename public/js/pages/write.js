@@ -1,4 +1,5 @@
-import { h, clear, button, pill, icon, paragraphs, toast, setBusy, fmtDay, confirmDialog, download } from '../ui.js';
+import { h, clear, button, pill, icon, paragraphs, toast, setBusy, fmtDay, confirmDialog, download, modal } from '../ui.js';
+import { promptForDay, indexForDay, anotherPrompt, archive } from '../prompts.js';
 import { capsuleIcs } from '../ics.js';
 import { enter } from '../motion.js';
 import { api, getConfig, ApiError } from '../api.js';
@@ -16,6 +17,7 @@ export default async function render({ query, navigate }) {
   const existing = noteId ? null : lib.getDraft(draftId);
   const fromNote = noteId ? lib.getNote(noteId) : null;
   const S = { title: '', body: '', category: '', responsesEnabled: true, allowFeature: true, capsule: false, releaseDay: '', step: 0, ...(existing || {}), ...(fromNote ? { title: fromNote.title || '', body: fromNote.body || '' } : {}) };
+  const keepLock = fromNote && fromNote.openOn ? { openOn: fromNote.openOn, openedSeen: fromNote.openedSeen } : {};
   let echo = null;
   if (echoId) { try { const r = await api.get(`/api/letters/${echoId}`); if (r.letter.status === 'published') echo = r.letter; } catch { /* ignore: the letter may be gone */ } }
 
@@ -25,7 +27,7 @@ export default async function render({ query, navigate }) {
   let saveTimer;
   const autosave = () => { clearTimeout(saveTimer); saveTimer = setTimeout(async () => {
     if (!S.title.trim() && !S.body.trim()) return;
-    if (noteId) { await lib.saveNote(noteId, { title: S.title.trim(), body: S.body, day: cfg.today }); saved.textContent = 'Changes kept in your private notes.'; return; }
+    if (noteId) { await lib.saveNote(noteId, { ...keepLock, title: S.title.trim(), body: S.body, day: cfg.today }); saved.textContent = 'Changes kept in your private notes.'; return; }
     await lib.saveDraft(draftId, { title: S.title, body: S.body, category: S.category, responsesEnabled: S.responsesEnabled, allowFeature: S.allowFeature, capsule: S.capsule, releaseDay: S.releaseDay, echo: echoId || null });
     saved.textContent = 'Draft saved on this device only.';
   }, 1200); };
@@ -57,10 +59,11 @@ export default async function render({ query, navigate }) {
       next.disabled = n < cfg.limits.bodyMin || n > cfg.limits.bodyMax;
     };
     count();
-    return h('div', { class: 'stack' }, stepper(), echoBanner(),
+    return h('div', { class: 'stack' }, stepper(), echoBanner(), promptPanel(),
       h('div', { class: 'paper on-paper' }, h('h2', { class: 'sr-only', tabindex: '-1' }, 'Write your letter'), title, body, h('div', { class: 'editor-meta' }, hint, counter)),
       h('div', { class: 'write-actions' }, h('div', { class: 'stack stack--tight' }, saved, h('div', { class: 'row' },
         button({ label: 'Keep it private', variant: 'white', size: 'sm', icon: 'lock', onClick: (e) => keepPrivate(e.currentTarget) }),
+        noteId ? null : button({ label: 'Send to my future self', variant: 'white', size: 'sm', icon: 'clock', onClick: (e) => futureSelf(e.currentTarget) }),
         button({ label: 'Let it go', variant: 'quiet', size: 'sm', onClick: letGo }))), next),
       h('p', { class: 'hint' }, 'Nothing leaves this device until you publish. “Keep it private” saves it in this browser only. “Let it go” deletes it.'));
   }
@@ -116,14 +119,52 @@ export default async function render({ query, navigate }) {
       h('div', { class: 'write-actions' }, h('div', { class: 'row' }, button({ label: 'Back', variant: 'ghost', onClick: () => go(1) }), button({ label: 'Keep it private instead', variant: 'white', icon: 'lock', onClick: (e) => keepPrivate(e.currentTarget) })), pub));
   }
 
+  // ───── an optional prompt, only here on the writing page ─────
+  function promptPanel() {
+    let cur = { index: indexForDay(cfg.today), text: promptForDay(cfg.today) };
+    const line = h('p', { class: 'prompt__text' }, cur.text);
+    const another = button({ label: 'Another one', size: 'sm', variant: 'quiet', icon: 'shuffle', onClick: () => { cur = anotherPrompt(cur.index); line.textContent = cur.text; } });
+    const earlier = h('ul', { class: 'prompt__archive' }, archive(cfg.today, 15).slice(1).map((a) => h('li', null, h('span', { class: 'hint' }, `${fmtDay(a.day)} `), a.text)));
+    return h('details', { class: 'prompt' },
+      h('summary', null, 'Need a way in? Try a prompt'),
+      line, h('div', { class: 'row' }, another),
+      h('details', { class: 'prompt__more' }, h('summary', null, 'Earlier prompts'), earlier),
+      h('p', { class: 'hint' }, 'You can ignore this. The prompt comes from today’s date alone, and nothing records which one you looked at or used.'));
+  }
+
   // ───── keeping it private / letting it go ─────
+  async function futureSelf(btn) {
+    const text = S.body.trim();
+    if (!text) { toast('Write something first.', 'error'); return; }
+    let day = addDays(cfg.today, 30);
+    const date = h('input', { class: 'input', type: 'date', id: 'fs-date', min: addDays(cfg.today, 1), max: addDays(cfg.today, 3650), value: day, oninput: (e) => { day = e.target.value; } });
+    const chips = [['In a month', 30], ['In 6 months', 182], ['In a year', 365]].map(([l, n]) =>
+      h('button', { type: 'button', class: 'chip', onclick: () => { day = addDays(cfg.today, n); date.value = day; } }, l));
+    const go = await modal({
+      title: 'Send this to your future self',
+      body: h('div', { class: 'stack' },
+        h('p', { class: 'muted' }, 'It stays on this device. Nobody can read it, including us. This app hides it until the date, but the lock lives only in this app, so it is a nudge to wait and not a safe.'),
+        h('div', { class: 'row' }, chips),
+        h('div', { class: 'field' }, h('label', { for: 'fs-date' }, 'Open on'), date)),
+      actions: [{ label: 'Cancel', variant: 'ghost', value: false }, { label: 'Seal it', value: true }],
+    });
+    if (!go) return;
+    if (!(day > cfg.today)) { toast('Pick a day after today.', 'error'); return; }
+    setBusy(btn, true, 'Sealing');
+    clearTimeout(saveTimer);
+    try {
+      await lib.saveNote(lib.uid(), { title: S.title.trim() || 'A letter to myself', body: text, day: cfg.today, openOn: day });
+      await lib.deleteDraft(draftId);
+      doneKept();
+    } catch { toast('That could not be saved on this device.', 'error'); setBusy(btn, false); }
+  }
   async function keepPrivate(btn) {
     const text = S.body.trim();
     if (!text) { toast('Write something first.', 'error'); return; }
     setBusy(btn, true, 'Keeping');
     clearTimeout(saveTimer);
     try {
-      await lib.saveNote(noteId || lib.uid(), { title: S.title.trim() || 'Untitled', body: text, day: cfg.today });
+      await lib.saveNote(noteId || lib.uid(), { ...keepLock, title: S.title.trim() || 'Untitled', body: text, day: cfg.today });
       await lib.deleteDraft(draftId);
       doneKept();
     } catch { toast('That could not be saved on this device.', 'error'); setBusy(btn, false); }

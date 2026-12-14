@@ -2,6 +2,9 @@ import { h, button, fmtDay, skeletonCards, emptyState, errorState, clear, toast,
 import { api, getConfig } from '../api.js';
 import { letterCard } from './shared.js';
 
+// A reader picks a feeling and gets one letter written under that heading. The server only filters by category.
+const MOODS = [['hope', 'Something hopeful'], ['love', 'About love'], ['unsent', 'Never sent']];
+
 export default async function render({ query, navigate }) {
   const cfg = await getConfig();
   const cat = query.get('cat') || '';
@@ -10,10 +13,11 @@ export default async function render({ query, navigate }) {
   const [today] = await Promise.all([api.get('/api/letters/today').catch(() => ({ letter: null }))]);
 
   // Find a letter: random, optionally from the lighter shelf.
-  const pickRandom = async (btn, m) => {
+  const pickRandom = async (btn, m, catSlug) => {
     setBusy(btn, true, 'Looking');
     try {
-      const r = await api.get(`/api/letters/random${m ? `?mood=${m}` : ''}`);
+      const qs = [m ? `mood=${m}` : '', catSlug ? `cat=${catSlug}` : ''].filter(Boolean).join('&');
+      const r = await api.get(`/api/letters/random${qs ? `?${qs}` : ''}`);
       if (!r.id) { toast('There are no letters on that shelf yet.'); return; }
       navigate(`/letter/${r.id}`);
     } catch (e) { toast(e.message, 'error'); } finally { setBusy(btn, false); }
@@ -23,7 +27,9 @@ export default async function render({ query, navigate }) {
   const find = h('div', { class: 'panel panel--accent find-hero b-7', id: 'find' },
     h('h2', { class: 'h1' }, 'Let a letter find you.'),
     h('p', null, 'One letter, picked at random. Nothing is ranked, and every letter has the same chance.'),
-    h('div', { class: 'row' }, findBtn, lightBtn));
+    h('div', { class: 'row' }, findBtn, lightBtn),
+    h('div', { class: 'row', role: 'group', 'aria-label': 'Or pick a feeling' }, MOODS.filter(([slug]) => cfg.categories.some((c) => c.slug === slug)).map(([slug, label]) => {
+      const b = button({ label, variant: 'quiet', size: 'sm', onClick: () => pickRandom(b, '', slug) }); return b; })));
   const lotd = today.letter
     ? h('a', { class: 'ticket b-5', href: `/letter/${today.letter.id}` },
       h('p', { class: 'eyebrow' }, `Letter of the day, ${fmtDay(today.day)}`),

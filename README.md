@@ -10,7 +10,7 @@ Needs Node 22.13+ only. There is nothing to `npm install`.
 
 ```bash
 npm start            # http://127.0.0.1:3000  (seeds labelled example letters on first run)
-npm test             # 71 tests: crypto, API, privacy and security boundaries, UI source rules
+npm test             # 80 tests: crypto, API, privacy and security boundaries, UI source rules
 ```
 
 Admin console (off until you configure it):

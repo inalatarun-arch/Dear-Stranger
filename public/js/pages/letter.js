@@ -59,7 +59,7 @@ export default async function render({ params, navigate }) {
   // ───── author controls ─────
   const entry = lib.library().written[id];
   const own = mine ? ownerPanel(L, id, navigate, { seen: entry && !entry.del ? (entry.seenReads ?? 0) : 0, cfg }) : null;
-  if (mine && L.status === 'published') lib.markSeen(id, { seenReads: L.reads ?? 0, ...(L.releaseDay || entry?.releaseDay ? { openedSeen: true } : {}) }).catch(() => {});
+  if (mine && L.status === 'published') lib.markSeen(id, { seenReads: L.reads ?? 0, seenResponses: responses.length, seenEchoes: L.echoes ?? 0, ...(L.releaseDay || entry?.releaseDay ? { openedSeen: true } : {}) }).catch(() => {});
 
   // ───── responses ─────
   const resp = L.status === 'published' ? responsesSection(cfg, L, responses, mine, id) : null;

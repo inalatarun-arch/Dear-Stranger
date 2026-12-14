@@ -74,6 +74,12 @@ const VIEWS = {
           o.letters.examples ? button({ label: 'Remove the example letters', variant: 'orange', size: 'sm', icon: 'trash', onClick: async () => {
             if (!await confirmDialog({ title: 'Remove all example letters?', text: 'This deletes the fictional sample letters and their responses. Real letters aren’t touched.', confirm: 'Remove them', danger: true })) return;
             const r = await call('POST', '/purge-examples'); toast(`Removed ${r.removed} example letters.`, 'ok'); open('overview'); } }) : null)),
+      h('div', { class: 'panel stack' }, h('h2', { class: 'h3' }, 'Is it working?'),
+        h('p', { class: 'muted' }, o.engagement.lettersAtLeastAWeekOld
+          ? `${o.engagement.reachedShare}% of letters older than a week have been answered or echoed (${o.engagement.reachedWithinAWeek} of ${o.engagement.lettersAtLeastAWeekOld}).`
+          : 'Nothing is a week old yet, so there is nothing to measure.'),
+        h('p', { class: 'muted' }, `${o.engagement.echoShare ?? 0}% of real letters are echoes. ${o.engagement.sealedCapsules} real time capsules are waiting.`),
+        h('p', { class: 'hint' }, 'These are totals over letters. Nothing here is tied to a visitor, so it cannot tell you who came back. That is on purpose.')),
       h('p', { class: 'hint' }, 'The only thing this console can say about private libraries is how many opaque encrypted rows exist. It has no way to open them.'));
     b.querySelectorAll('.bar__fill').forEach((e) => { /* width classes are defined in CSS */ });
   },

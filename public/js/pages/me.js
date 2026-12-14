@@ -1,5 +1,5 @@
 import { h, add, clear, button, pill, icon, fmtDay, toast, setBusy, confirmDialog, emptyState, exampleTag, download, daysBetween, paragraphs } from '../ui.js';
-import { capsuleIcs } from '../ics.js';
+import { capsuleIcs, reminderIcs } from '../ics.js';
 import { readsBlock } from './letter.js';
 import { api, getConfig, ApiError } from '../api.js';
 import * as lib from '../library.js';
@@ -13,6 +13,7 @@ export default async function render({ query, navigate }) {
   const body = h('div', { class: 'stack', id: 'tabpanel' });
   const root = h('div', { class: 'container page' });
 
+  const postbox = h('section', { class: 'panel stack postbox', 'aria-labelledby': 'pb-h' });
   const c = lib.counts();
   const tabs = h('div', { class: 'tabs', role: 'tablist', 'aria-label': 'Library sections' }, TABS.map(([k, label]) =>
     h('a', { class: 'tab', role: 'tab', href: `/me?tab=${k}`, 'aria-selected': String(k === tab) }, label, c[k] != null ? ` ${c[k]}` : '')));
@@ -21,7 +22,8 @@ export default async function render({ query, navigate }) {
     h('div', { class: 'page-head' }, h('h1', { class: 'h1' }, 'My desk'),
       h('p', { class: 'lead' }, 'Your letters, saved letters, responses, private notes and drafts. This list lives on this device. It is not an account, and we cannot see it.')),
     !lib.isPersistent() ? h('div', { class: 'warn' }, 'Your browser is not letting Dear Stranger keep anything on this device, so this will vanish when you close the tab.') : null,
-    tabs, h('div', { class: 'pad-top' }, body));
+    postbox, tabs, h('div', { class: 'pad-top' }, body));
+  fillPostbox(postbox, cfg);
 
   const view = { written, saved, responses, private: privateNotes, drafts, backup }[tab];
   const rerender = () => view(body, cfg, navigate, rerender);
@@ -29,6 +31,45 @@ export default async function render({ query, navigate }) {
   const off = lib.onChange(() => { if (!document.contains(body)) { off(); return; } rerender(); });
   return { title: 'My desk', node: root, motion(g) { g.from('.page-head, .tabs', { y: 12, opacity: 0, duration: 0.5, ease: 'power3.out', stagger: 0.08 }); } };
 }
+
+// ───── Postbox: what is new since you last looked ─────
+// Counts only. We ask the server how many responses and echoes each of your letters has, using that
+// letter's own token, and compare with the counts this device saw last time. Nothing is pushed, and
+// nothing about who responded exists to be shown.
+async function fillPostbox(box, cfg) {
+  await new Promise((r) => setTimeout(r, 0)); // let the router attach the page first
+  const rows = lib.live(lib.library().written).filter((r) => !r.pending);
+  const notes = lib.live(lib.library().notes);
+  const ready = notes.filter((n) => n.openOn && n.openOn <= cfg.today && !n.openedSeen);
+  const items = [];
+  const sts = await Promise.all(rows.sort((a, b) => b.at - a.at).slice(0, 30).map(async (r) => [r, await statusOf(r)]));
+  for (const [r, st] of sts) {
+    if (!st || st.gone) continue;
+    const newResp = Math.max(0, (st.responses ?? 0) - (r.seenResponses ?? 0));
+    const newEchoes = Math.max(0, (st.echoes ?? 0) - (r.seenEchoes ?? 0));
+    const opened = st.status === 'published' && r.releaseDay && !r.openedSeen;
+    if (newResp || newEchoes || opened) items.push({ r, newResp, newEchoes, opened });
+  }
+  if (!document.contains(box)) return;
+  clear(box);
+  const noun = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+  add(box, h('h2', { class: 'h3', id: 'pb-h' }, 'Postbox'),
+    items.length || ready.length
+      ? h('ul', { class: 'postbox__list' }, [
+        ...items.map(({ r, newResp, newEchoes, opened }) => h('li', null,
+          h('a', { href: `/letter/${r.id}` }, r.title || 'Untitled'),
+          h('span', { class: 'muted' }, ` ${[opened ? 'opened today' : '', newResp ? noun(newResp, 'new response', 'new responses') : '', newEchoes ? noun(newEchoes, 'new echo', 'new echoes') : ''].filter(Boolean).join(', ')}`))),
+        ...ready.map((n) => h('li', null, h('a', { href: '/me?tab=private' }, n.title || 'A letter to yourself'), h('span', { class: 'muted' }, ' is ready to open')))])
+      : h('p', { class: 'muted' }, rows.length || notes.length ? 'Nothing new since you last looked.' : 'When someone answers one of your letters, or a capsule opens, it shows up here.'),
+    h('div', { class: 'row' },
+      button({ label: 'Remind me weekly', size: 'sm', variant: 'quiet', icon: 'clock', onClick: () => remind('week', cfg) }),
+      button({ label: 'Remind me monthly', size: 'sm', variant: 'quiet', icon: 'clock', onClick: () => remind('month', cfg) })),
+    h('p', { class: 'hint' }, 'A reminder is a calendar file made on this device. It says nothing about you or your letters, ends by itself, and we never see it. We send no emails or notifications.'));
+}
+const remind = (every, cfg) => {
+  const start = new Date(Date.parse(`${cfg.today}T00:00:00Z`) + (every === 'week' ? 7 : 30) * 86400_000).toISOString().slice(0, 10);
+  download(new Blob([reminderIcs({ every, start, origin: location.origin, uid: lib.uid() })], { type: 'text/calendar' }), `dear-stranger-${every}ly-reminder.ics`);
+};
 
 const item = (...kids) => h('div', { class: 'my-item' }, ...kids);
 
@@ -101,12 +142,17 @@ function privateNotes(body, cfg, navigate) {
   body.append(h('p', { class: 'muted' }, 'Writing you finished but chose to keep. It was never sent anywhere. You can release it any time or leave it here for good.'));
   if (!rows.length) return body.append(emptyState({ title: 'Nothing kept privately yet', text: 'When you write something, you can press “Keep it private” instead of publishing. It will appear here.', action: button({ label: 'Write something', href: '/write', icon: 'pen' }) }));
   body.append(h('div', { class: 'my-list' }, rows.map((n) => {
-    const text = h('div', { class: 'letter-body', hidden: true }, paragraphs(n.body || ''));
-    const toggle = button({ label: 'Read', size: 'sm', variant: 'white', icon: 'eye', onClick: () => { text.hidden = !text.hidden; toggle.lastChild.textContent = text.hidden ? 'Read' : 'Hide'; } });
-    return item(h('div', { class: 'my-item__top' }, pill('Private'), h('span', { class: 'hint' }, `Kept ${fmtDay(n.day)}`)),
+    const locked = !!(n.openOn && n.openOn > cfg.today);
+    const text = h('div', { class: 'letter-body', hidden: true }, locked ? null : paragraphs(n.body || ''));
+    const toggle = button({ label: 'Read', size: 'sm', variant: 'white', icon: 'eye', onClick: () => {
+      text.hidden = !text.hidden; toggle.lastChild.textContent = text.hidden ? 'Read' : 'Hide';
+      if (!text.hidden && n.openOn && !n.openedSeen) lib.saveNote(n.id, { ...n, openedSeen: true }).catch(() => {});
+    } });
+    return item(h('div', { class: 'my-item__top' }, pill(locked ? 'To my future self' : 'Private'), h('span', { class: 'hint' }, locked ? `Opens ${fmtDay(n.openOn)}` : `Kept ${fmtDay(n.day)}`)),
       h('h2', { class: 'my-item__title' }, n.title || 'Untitled'), text,
-      h('div', { class: 'my-item__actions' }, toggle,
-        button({ label: 'Edit or release', href: `/write?note=${n.id}`, size: 'sm', variant: 'white', icon: 'pen' }),
+      locked ? h('p', { class: 'hint' }, 'The app will not show this until the date. That lock is only in this app: anyone with this browser and the code could get around it, so it is a nudge to wait, not a safe.') : null,
+      h('div', { class: 'my-item__actions' }, locked ? null : toggle,
+        locked ? button({ label: 'Add a calendar reminder', size: 'sm', variant: 'quiet', icon: 'clock', onClick: () => download(new Blob([capsuleIcs({ day: n.openOn, origin: location.origin, uid: lib.uid() })], { type: 'text/calendar' }), 'dear-stranger-letter-to-myself.ics') }) : button({ label: 'Edit or release', href: `/write?note=${n.id}`, size: 'sm', variant: 'white', icon: 'pen' }),
         button({ label: 'Delete', size: 'sm', variant: 'orange', icon: 'trash', onClick: async () => { if (await confirmDialog({ title: 'Delete this private note?', text: 'It exists only on this device, and in your encrypted backup if you have one, so it cannot be recovered.', confirm: 'Delete', danger: true })) await lib.deleteNote(n.id); } })));
   })));
 }

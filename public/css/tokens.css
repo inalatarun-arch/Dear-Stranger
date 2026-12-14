@@ -1,0 +1,80 @@
+/* Dear Stranger design tokens.
+   One accent (signal yellow), used for fills and never as text on a light ground. Two themes through
+   light-dark(), so the page follows the system unless the reader picks one in Reading settings.
+   Shape rule: buttons, chips and tags are pills; panels and cards use --r-lg; fields and callouts use --r-md.
+   The hard offset shadow and the ink outline come from the supplied reference, kept but quieter. */
+
+@font-face { font-family: 'Archivo Black'; src: url('/fonts/archivo-black.woff') format('woff'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'DM Sans'; src: url('/fonts/dm-sans.woff') format('woff'); font-weight: 100 1000; font-display: swap; }
+@font-face { font-family: 'Crimson Text'; src: url('/fonts/crimson-regular.woff') format('woff'); font-weight: 400; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Crimson Text'; src: url('/fonts/crimson-italic.woff') format('woff'); font-weight: 400; font-style: italic; font-display: swap; }
+@font-face { font-family: 'Crimson Text'; src: url('/fonts/crimson-semibold.woff') format('woff'); font-weight: 600; font-style: normal; font-display: swap; }
+@font-face { font-family: 'Anonymous Pro'; src: url('/fonts/mono-regular.woff') format('woff'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'Anonymous Pro'; src: url('/fonts/mono-bold.woff') format('woff'); font-weight: 700; font-display: swap; }
+
+:root {
+  color-scheme: light dark;
+
+  /* ground and surfaces */
+  --bg: light-dark(#eceef5, #0f1020);
+  --bg-2: light-dark(#f7f8fc, #171932);
+  --bg-3: light-dark(#dfe2ee, #20234a);
+  --text: light-dark(#14152b, #eceef9);
+  --text-dim: light-dark(#3c3f61, #b8bbd8);
+  --text-faint: light-dark(#5c6082, #9296bd);
+
+  /* outlines and shadows */
+  --ink: light-dark(#14152b, #05060f);
+  --line: light-dark(#14152b, #444879);
+  --shadow: light-dark(#14152b, #04050d);
+
+  /* the accent, and the colour that sits on it */
+  --accent: light-dark(#f2c230, #f4c73a);
+  --on-accent: #14152b;
+  --accent-soft: light-dark(#e3e6f5, #26294f);
+  --ring: light-dark(#14152b, #f4c73a);
+
+  /* states (functional colours, not decoration) */
+  --danger: light-dark(#b3261e, #ff8f88);
+  --danger-soft: color-mix(in srgb, var(--danger) 14%, var(--bg-2));
+  --ok: light-dark(#1d6f4e, #6fd8a8);
+
+  /* reading surface */
+  --paper: light-dark(#fbfcfe, #1a1c3a);
+  --paper-2: light-dark(#eef0f8, #23264d);
+  --paper-ink: light-dark(#14152b, #eceef9);
+  --paper-dim: light-dark(#4b4f72, #b3b6d6);
+  --paper-rule: light-dark(#d2d6e6, #34376a);
+  --field: light-dark(#fdfdff, #12142b);
+
+  /* geometry */
+  --bw: 2px;
+  --r-md: 10px; --r-lg: 16px; --r-pill: 999px;
+  --sh-sm: 2px 2px 0 var(--shadow);
+  --sh: 4px 4px 0 var(--shadow);
+  --sh-lg: 6px 6px 0 var(--shadow);
+
+  /* spacing (4px base) */
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 32px; --s7: 48px; --s8: 72px; --s9: 112px;
+  --gutter: clamp(16px, 4vw, 36px);
+  --maxw: 1120px;
+  --readw: 38rem;
+
+  /* motion */
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  /* type */
+  --font-display: 'Archivo Black', 'Arial Black', 'Helvetica Neue', system-ui, sans-serif;
+  --font-ui: 'DM Sans', system-ui, -apple-system, 'Segoe UI', Roboto, 'Noto Sans', 'Noto Sans Telugu', 'Noto Sans Devanagari', sans-serif;
+  --font-read: 'Crimson Text', 'Iowan Old Style', Georgia, 'Noto Serif', 'Noto Serif Telugu', 'Noto Serif Devanagari', serif;
+  --font-mono: 'Anonymous Pro', ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+}
+
+/* Reading settings override the system theme. */
+:root[data-theme='light'] { color-scheme: light; }
+:root[data-theme='dark'] { color-scheme: dark; }
+:root[data-text='large'] { font-size: 125%; }
+
+@media (prefers-contrast: more) {
+  :root { --bw: 3px; --line: var(--ink); --text-faint: var(--text-dim); }
+}

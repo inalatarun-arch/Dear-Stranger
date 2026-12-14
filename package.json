@@ -1,0 +1,19 @@
+{
+  "name": "dear-stranger",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Dear Stranger: anonymous letters between strangers. Zero runtime dependencies.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node --no-warnings server/index.js",
+    "seed": "node --no-warnings server/cli.js seed",
+    "admin-init": "node --no-warnings server/cli.js admin-init",
+    "backup": "node --no-warnings server/cli.js backup",
+    "purge": "node --no-warnings server/cli.js purge",
+    "test": "node --no-warnings --test tests/*.test.js"
+  },
+  "license": "MIT"
+}

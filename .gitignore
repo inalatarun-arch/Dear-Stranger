@@ -1,0 +1,6 @@
+data/
+data-test-*/
+.env
+*.db*
+.dev.vars
+node_modules/
